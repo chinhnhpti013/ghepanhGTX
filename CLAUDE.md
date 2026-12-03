@@ -295,6 +295,106 @@ In ở cuối biên bản đã ký và tải về được dưới dạng `*_kie
 
 ---
 
+## Chatbot tra cứu nghiệp vụ (`/chatbot`)
+
+Trang thứ hai của web app: trợ lý hỏi đáp cho **giám định — bồi thường bảo hiểm xe
+cơ giới**, tra cứu kho hỏi đáp nội bộ đặt trong thư mục `data/`.
+
+```powershell
+cd "d:\MCP\Claude Code\anh-giay-to-xe"
+python app.py
+# mở http://127.0.0.1:5000/chatbot   (hoặc bấm "💬 Trợ lý nghiệp vụ" ở trang GTX)
+```
+
+### Nguồn dữ liệu
+
+File CSV/XLSX trong `data/` — hiện dùng *Kho hỏi đáp bảo hiểm phi nhân thọ – xe cơ
+giới*, **1.025 mục**. Cột bắt buộc:
+
+| Cột | Vai trò |
+|-----|---------|
+| `Mã` | Mã mục (VD `GD-045`) — in kèm mọi câu trả lời để kiểm chứng, tra trực tiếp được |
+| `Câu hỏi` · `Trả lời` | Nội dung; thiếu một trong hai thì dòng bị bỏ qua |
+| `Căn cứ / nguồn` | Căn cứ pháp lý, hiển thị dưới câu trả lời |
+| `Mảng` · `Nghiệp vụ` · `Chủ đề` | Phân loại, dùng cho bộ lọc và câu hỏi liên quan |
+| `Đối tượng` · `Mức độ` · `Loại nội dung` | Phân loại phụ, dùng cho bộ lọc |
+
+`find_data_file()` tự chọn CSV lớn nhất trong `data/`, chỉ dùng XLSX khi không có CSV
+(đọc XLSX cần `openpyxl`). Thay/bổ sung kho: sửa file rồi `POST /api/chat/reload`
+(hoặc khởi động lại server) — **không phải sửa code**.
+
+### Hai lớp trả lời
+
+| Lớp | Khi nào dùng | Đặc điểm |
+|-----|--------------|----------|
+| **Kho** (mặc định) | Luôn chạy | Tìm kiếm nội bộ, trích **nguyên văn** câu trả lời + mã mục + căn cứ. Không cần internet, không cần API key, không bao giờ bịa |
+| **AI tổng hợp** (tuỳ chọn) | Khi bật công tắc *AI tổng hợp* trên giao diện **và** có `ANTHROPIC_API_KEY` | RAG: lấy 8 mục liên quan nhất làm ngữ cảnh rồi để Claude (`claude-opus-5-5`, đổi qua biến môi trường `CHAT_MODEL`) diễn đạt thành câu trả lời liền mạch, bắt buộc trích mã `[GD-045]` |
+
+Không có API key thì công tắc AI bị khoá và ghi rõ lý do; lỗi gọi API (sai key, hết
+hạn mức, mất mạng) tự **hạ cấp về lớp kho** kèm dòng thông báo, không bao giờ để
+người dùng mất câu trả lời.
+
+### Cách xếp hạng kết quả (`chatbot.py`)
+
+BM25F có xử lý riêng cho tiếng Việt. Ba điểm quan trọng khi sửa code:
+
+1. **Chấm điểm theo cụm 2 âm tiết, không theo âm tiết đơn.** Sau khi bỏ dấu, âm tiết
+   đơn rất nhập nhằng ("miễn" ~ "miền", "kiểm" trong *đăng kiểm* ~ *kiểm tra*). Cụm
+   2 âm tiết được lập chỉ mục cho mọi trường với trọng số `BIGRAM_BOOST`, âm tiết đơn
+   bị hạ xuống `UNIGRAM_SCALE`.
+2. **Cụm chỉ được ghép từ hai âm tiết liền kề trong văn bản gốc** (`analyze()`). Nếu
+   ghép sau khi đã loại từ chức năng sẽ sinh cụm giả: *"xe không có đăng kiểm thì được
+   bồi thường"* → `kiem_boi` (vô nghĩa).
+3. **`STOPWORDS` phải cực kỳ thận trọng.** Chỉ đưa vào âm tiết mà *mọi* biến thể dấu
+   đều là từ chức năng. Các âm tiết **không** được coi là từ chức năng — vì chúng là
+   một nửa của thuật ngữ nghiệp vụ:
+   `boi` (bồi thường) · `tai` (tai nạn) · `co` (cơ giới) · `va` (va chạm) ·
+   `cua` (cửa xe) · `cau` (yêu cầu) · `tra` (chi trả) · `can` (căn cứ) ·
+   `dang` (đăng kiểm) · `tu` (tự gây) · `moi` (thay mới) · `ma` (mã) · `bao` (bảo hiểm).
+
+Ngoài ra:
+
+- **Từ đồng nghĩa nghiệp vụ** (`SYNONYM_GROUPS`): giám định viên gọi *"miễn thường"*
+  nhưng kho ghi *"mức khấu trừ"*; *"bồi thường tối đa"* ↔ *"mức trách nhiệm"*;
+  VCX / TNDS / GPLX / GĐV / BKS / XCG… Thiếu nhóm nào thì bổ sung vào danh sách này.
+- **Cộng điểm khớp nguyên văn**, cộng thêm nếu khớp ngay trong *câu hỏi* của mục.
+- **Tra trực tiếp theo mã**: gõ `GD-045` ra đúng mục đó.
+- **Ngữ cảnh hội thoại**: câu hỏi ngắn hoặc mở đầu bằng *"còn / vậy / thế / nếu…"*
+  được nối thêm từ khoá của câu hỏi trước (trọng số 0.35 / 1.0 — đã đo để không kéo
+  lệch khi người dùng đổi hẳn chủ đề).
+- **Độ tin cậy** = độ phủ cụm từ của kết quả đầu: `cao` ≥ 62%, `trung_binh` ≥ 30%,
+  dưới đó là `thap` và giao diện cảnh báo *"kho chưa có mục nào khớp rõ"*.
+
+### Endpoint
+
+| Endpoint | Vào | Ra |
+|----------|-----|-----|
+| `GET /chatbot` | — | Trang chat |
+| `GET /api/chat/meta` | — | `{total, source, facets, ai:{available,reason,model}, samples}` |
+| `POST /api/chat/ask` | JSON `{q, filters:{mang,nghiep_vu,doi_tuong,muc_do}, history:[{role,content}], ai:bool}` | `{mode:"kho"\|"ai", answer, confidence, coverage, source, hits[], related[], fallback?}` |
+| `GET /api/chat/doc/<ma>` | mã mục | Mục đầy đủ + mục liên quan |
+| `POST /api/chat/reload` | — | Nạp lại kho sau khi sửa file `data/` |
+
+### Cấu trúc code (`chatbot.py`)
+
+| Thành phần | Vai trò |
+|-----------|---------|
+| `strip_tone` / `norm` | Bỏ dấu, chuẩn hoá chuỗi (giữ `/ . - %` cho số hiệu văn bản) |
+| `STOPWORDS` / `WEAK` | Từ chức năng bỏ hẳn / âm tiết phổ biến chỉ hạ điểm |
+| `SYNONYM_GROUPS` · `expand_query` | Từ đồng nghĩa, viết tắt nghiệp vụ và mở rộng truy vấn |
+| `analyze` / `tokenize` | Cắt thành âm tiết + cụm 2 âm tiết liền kề |
+| `is_followup` / `last_user` | Nhận diện câu hỏi tiếp nối, lấy đúng lượt hỏi trước |
+| `find_data_file` / `load_rows` | Tìm và đọc kho trong `data/` (CSV, hoặc XLSX qua `openpyxl`) |
+| `Kho.search` | Xếp hạng BM25F + cộng điểm cụm từ + lọc phân loại + đo độ phủ |
+| `Kho.facets` / `Kho.related` | Dữ liệu bộ lọc / câu hỏi cùng chủ đề |
+| `answer_local` | Trả lời bằng trích nguyên văn kho (lớp mặc định) |
+| `SYSTEM_PROMPT` · `answer_ai` | Lớp AI (RAG) — **sửa quy tắc trả lời của AI ở `SYSTEM_PROMPT`** |
+| `ai_available` | Kiểm tra có thư viện `anthropic` + thông tin xác thực hay không |
+
+Chạy thử nhanh không cần web: `python chatbot.py "xe hết hạn đăng kiểm có được bồi thường VCX không"`
+
+---
+
 ## Cấu trúc code (`gtx_gen.py`)
 
 | Thành phần | Vai trò |
@@ -347,6 +447,16 @@ In ở cuối biên bản đã ký và tải về được dưới dạng `*_kie
 - **Logo file**: `logo-ptisos.png` nằm trong thư mục `assets\`
 - **Màu BLUE header**: `(0, 112, 192)` — KHÔNG dùng navy `(0, 32, 96)`
 - **LOGO_PX**: 107 (= 89 × 1.2)
+
+### Riêng Chatbot nghiệp vụ (`chatbot.py`)
+
+- **Kho hỏi đáp nằm ở `data/`**, không nhúng trong code — thay file là đổi được nội dung
+- **Lớp kho luôn phải chạy được** khi không có internet / không có API key
+- **Chấm điểm theo cụm 2 âm tiết**, không theo âm tiết đơn (xem mục Chatbot ở trên)
+- **Không thêm âm tiết nghiệp vụ vào `STOPWORDS`** — sẽ cắt mất nửa thuật ngữ
+- **Mọi câu trả lời phải kèm mã mục và căn cứ** để giám định viên tự kiểm chứng
+- **AI chỉ được dùng thông tin trong kho** — quy tắc này nằm ở `SYSTEM_PROMPT`
+- **Lỗi API phải hạ cấp về lớp kho**, không được để người dùng mất câu trả lời
 
 ### Riêng Biên bản giám định (`bien_ban.py`)
 

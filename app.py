@@ -16,6 +16,7 @@ import traceback
 from flask import Flask, request, send_file, jsonify, send_from_directory
 
 import bien_ban
+import chatbot
 import gtx_gen
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -39,6 +40,11 @@ def safe_name(filename):
 @app.route("/")
 def index():
     return send_from_directory(BASE, "index.html")
+
+
+@app.route("/chatbot")
+def chatbot_page():
+    return send_from_directory(BASE, "chatbot.html")
 
 
 @app.route("/health")
@@ -296,6 +302,107 @@ def bien_ban_ky():
         return jsonify({"error": f"Lỗi khi ký biên bản: {type(e).__name__}: {e}"}), 500
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+
+# ---------------------------------------------------------------------------
+# CHATBOT NGHIỆP VỤ — tra cứu kho hỏi đáp giám định / bồi thường xe cơ giới
+# ---------------------------------------------------------------------------
+
+@app.route("/api/chat/meta")
+def chat_meta():
+    """Thông tin kho + bộ lọc + câu hỏi mẫu, để giao diện tự dựng."""
+    kho = chatbot.get_kho()
+    ai_ok, ai_why = chatbot.ai_available()
+    return jsonify({
+        "total": len(kho.rows),
+        "source": os.path.basename(kho.source or ""),
+        "facets": kho.facets(),
+        "ai": {"available": ai_ok, "reason": ai_why, "model": chatbot.DEFAULT_MODEL},
+        "samples": chat_samples(kho),
+    })
+
+
+def chat_samples(kho, per_mang=2):
+    """Chọn vài câu hỏi mức Cơ bản của mỗi mảng làm gợi ý mở đầu."""
+    seen, out = {}, []
+    for row in kho.rows:
+        mang = row["mang"]
+        if row["muc_do"] != "Cơ bản" or seen.get(mang, 0) >= per_mang:
+            continue
+        if len(row["cau_hoi"]) > 90:
+            continue
+        seen[mang] = seen.get(mang, 0) + 1
+        out.append({"ma": row["ma"], "mang": mang, "cau_hoi": row["cau_hoi"]})
+    return out
+
+
+@app.route("/api/chat/ask", methods=["POST"])
+def chat_ask():
+    """Trả lời một câu hỏi nghiệp vụ.
+
+    Nhận JSON: {q, filters:{mang,nghiep_vu,doi_tuong,muc_do}, history:[...], ai:bool}
+    Trả JSON của chatbot.answer_* kèm cờ cho biết đã dùng lớp nào.
+    """
+    data = request.get_json(silent=True) or {}
+    q = (data.get("q") or "").strip()[:500]
+    if not q:
+        return jsonify({"error": "Chưa có câu hỏi."}), 400
+
+    raw_filters = data.get("filters") or {}
+    filters = {k: str(raw_filters.get(k) or "").strip()[:120]
+               for k in ("mang", "nghiep_vu", "doi_tuong", "muc_do")}
+
+    history = []
+    for turn in (data.get("history") or [])[-8:]:
+        if isinstance(turn, dict) and turn.get("role") in ("user", "assistant"):
+            history.append({"role": turn["role"],
+                            "content": str(turn.get("content") or "")[:4000]})
+
+    want_ai = bool(data.get("ai"))
+    ai_ok, ai_why = chatbot.ai_available()
+
+    try:
+        if want_ai and ai_ok:
+            try:
+                res = chatbot.answer_ai(q, filters=filters, history=history)
+            except RuntimeError as e:
+                # Lỗi phía API → hạ cấp về lớp kho, vẫn trả lời được
+                res = chatbot.answer_local(q, filters=filters,
+                                           context=chatbot.last_user(history))
+                res["fallback"] = "Không gọi được AI (%s) — đang trả lời bằng kho hỏi đáp." % e
+        else:
+            res = chatbot.answer_local(q, filters=filters,
+                                       context=chatbot.last_user(history))
+            if want_ai and not ai_ok:
+                res["fallback"] = "Chưa bật được AI (%s) — đang trả lời bằng kho hỏi đáp." % ai_why
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": "Lỗi tra cứu: %s: %s" % (type(e).__name__, e)}), 500
+
+    res["q"] = q
+    return jsonify(res)
+
+
+@app.route("/api/chat/doc/<ma>")
+def chat_doc(ma):
+    """Xem đầy đủ một mục theo mã (VD /api/chat/doc/GD-045)."""
+    kho = chatbot.get_kho()
+    key = chatbot.norm(ma)
+    for row in kho.rows:
+        if chatbot.norm(row["ma"]) == key:
+            out = dict(row)
+            out["related"] = kho.related(row, limit=6)
+            return jsonify(out)
+    return jsonify({"error": "Không có mục nào mã %s." % ma}), 404
+
+
+@app.route("/api/chat/reload", methods=["POST"])
+def chat_reload():
+    """Nạp lại kho sau khi sửa file trong data/ (không cần khởi động lại server)."""
+    kho = chatbot.get_kho(reload=True)
+    return jsonify({"ok": True, "total": len(kho.rows),
+                    "source": os.path.basename(kho.source or "")})
 
 
 @app.errorhandler(Exception)

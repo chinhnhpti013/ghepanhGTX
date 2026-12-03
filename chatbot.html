@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trợ lý nghiệp vụ Giám định — Bồi thường xe cơ giới | PTI SOS</title>
+<style>
+  :root {
+    color-scheme: light;
+    --blue: #0070c0;
+    --blue-dark: #005699;
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --text: #1a2733;
+    --muted: #5a6b7b;
+    --border: #e2e8ef;
+    --code-bg: #f0f3f7;
+    --danger: #c0392b;
+    --danger-bg: #fdecea;
+    --ok: #1e8e5a;
+    --ok-bg: #e8f7ef;
+    --warn: #b8860b;
+    --warn-bg: #fdf5e2;
+    --shadow: 0 1px 3px rgba(0,0,0,.08), 0 8px 24px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #0f151b; --card: #172029; --text: #e6edf3; --muted: #9bb0c1;
+      --border: #253340; --code-bg: #0d1319; --danger: #ff6b5e; --danger-bg: #2a1512;
+      --ok: #4ecb8a; --ok-bg: #12291e; --warn: #e8b84b; --warn-bg: #2a2212;
+      --shadow: 0 1px 3px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.3);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex; flex-direction: column;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 0 20px; width: 100%; }
+
+  /* ---------- Header ---------- */
+  header {
+    background: linear-gradient(135deg, var(--blue) 0%, var(--blue-dark) 100%);
+    color: #fff; padding: 20px 0 18px; flex-shrink: 0;
+  }
+  header .wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .logo-badge {
+    width: 46px; height: 46px; border-radius: 12px; background: rgba(255,255,255,.15);
+    display: flex; align-items: center; justify-content: center; font-size: 23px;
+    flex-shrink: 0; border: 1px solid rgba(255,255,255,.25);
+  }
+  header h1 { margin: 0 0 2px; font-size: 19px; font-weight: 700; letter-spacing: -.3px; }
+  header p { margin: 0; opacity: .9; font-size: 13px; }
+  .head-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .head-link {
+    color: #fff; text-decoration: none; font-size: 13px; font-weight: 600;
+    padding: 7px 13px; border-radius: 8px; background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.22); white-space: nowrap;
+  }
+  .head-link:hover { background: rgba(255,255,255,.26); }
+
+  /* ---------- Thanh công cụ ---------- */
+  .toolbar { background: var(--card); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .toolbar .wrap { display: flex; gap: 10px; align-items: center; padding: 10px 20px; flex-wrap: wrap; }
+  select {
+    padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--card); color: var(--text); font-size: 13px; font-family: inherit;
+    max-width: 190px;
+  }
+  select:focus { outline: none; border-color: var(--blue); }
+  .ai-toggle {
+    display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600;
+    color: var(--muted); cursor: pointer; margin-left: auto; white-space: nowrap;
+    padding: 6px 11px; border: 1px solid var(--border); border-radius: 20px;
+  }
+  .ai-toggle.on { border-color: var(--blue); color: var(--blue); background: rgba(0,112,192,.07); }
+  .ai-toggle.off-disabled { opacity: .55; cursor: not-allowed; }
+  .ai-toggle input { accent-color: var(--blue); margin: 0; }
+  .btn-clear {
+    padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--code-bg); color: var(--muted); font-size: 13px; font-weight: 600;
+    font-family: inherit; cursor: pointer;
+  }
+  .btn-clear:hover { border-color: var(--danger); color: var(--danger); }
+
+  /* ---------- Khu hội thoại ---------- */
+  main { flex: 1; overflow-y: auto; padding: 22px 0 10px; }
+  .msg { margin-bottom: 18px; display: flex; flex-direction: column; }
+  .msg.user { align-items: flex-end; }
+  .bubble-user {
+    background: var(--blue); color: #fff; padding: 11px 16px; border-radius: 16px 16px 4px 16px;
+    max-width: 78%; font-size: 15px; white-space: pre-wrap; word-wrap: break-word;
+  }
+  .bot {
+    background: var(--card); border: 1px solid var(--border); border-radius: 4px 16px 16px 16px;
+    padding: 16px 18px; box-shadow: var(--shadow); max-width: 92%;
+  }
+  .bot-head {
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    margin: -2px 0 11px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+  }
+  .badge {
+    font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 20px;
+    letter-spacing: .2px; white-space: nowrap;
+  }
+  .b-ai { background: rgba(0,112,192,.12); color: var(--blue); }
+  .b-kho { background: var(--code-bg); color: var(--muted); }
+  .b-cao { background: var(--ok-bg); color: var(--ok); }
+  .b-trung_binh { background: var(--warn-bg); color: var(--warn); }
+  .b-thap, .b-khong { background: var(--danger-bg); color: var(--danger); }
+  .bot-head .ma {
+    font-size: 12px; font-weight: 700; color: var(--blue); font-family: ui-monospace, monospace;
+  }
+  .bot-head .spacer { margin-left: auto; }
+  .icon-btn {
+    border: none; background: none; color: var(--muted); cursor: pointer;
+    font-size: 12.5px; font-weight: 600; padding: 3px 7px; border-radius: 6px; font-family: inherit;
+  }
+  .icon-btn:hover { background: var(--code-bg); color: var(--blue); }
+
+  .answer { font-size: 15px; }
+  .answer p { margin: 0 0 9px; }
+  .answer p:last-child { margin-bottom: 0; }
+  .answer ul { margin: 7px 0 9px; padding-left: 21px; }
+  .answer li { margin-bottom: 4px; }
+  .answer strong { font-weight: 700; }
+  .code-chip {
+    display: inline-block; font-family: ui-monospace, monospace; font-size: 11.5px;
+    font-weight: 700; color: var(--blue); background: rgba(0,112,192,.1);
+    padding: 0 6px; border-radius: 5px; cursor: pointer; border: none;
+  }
+  .code-chip:hover { background: rgba(0,112,192,.22); }
+
+  .warn-line {
+    margin: 11px 0 0; padding: 9px 12px; border-radius: 9px; font-size: 13px;
+    background: var(--warn-bg); color: var(--warn); border: 1px solid rgba(184,134,11,.25);
+  }
+  .err-line {
+    margin: 0; padding: 11px 14px; border-radius: 10px; font-size: 14px;
+    background: var(--danger-bg); color: var(--danger);
+  }
+
+  /* căn cứ pháp lý */
+  .canCu {
+    margin-top: 12px; padding: 9px 12px; border-left: 3px solid var(--blue);
+    background: var(--code-bg); border-radius: 0 8px 8px 0; font-size: 13px; color: var(--muted);
+  }
+  .canCu b { color: var(--text); }
+
+  /* nguồn */
+  details.src { margin-top: 13px; }
+  details.src > summary {
+    cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted);
+    padding: 6px 0; list-style: none; user-select: none;
+  }
+  details.src > summary::-webkit-details-marker { display: none; }
+  details.src > summary::before { content: "▸ "; color: var(--blue); }
+  details.src[open] > summary::before { content: "▾ "; }
+  .src-item {
+    padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px;
+    margin-bottom: 7px; background: var(--code-bg);
+  }
+  .src-item .q { font-size: 13.5px; font-weight: 600; margin-bottom: 3px; }
+  .src-item .a { font-size: 13px; color: var(--muted); }
+  .src-item .meta {
+    font-size: 11.5px; color: var(--muted); margin-top: 5px;
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .src-item .meta span { background: var(--card); padding: 1px 7px; border-radius: 20px; }
+
+  .chips { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 12px; }
+  .chip {
+    font-size: 12.5px; padding: 6px 12px; border-radius: 20px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    font-family: inherit; text-align: left; line-height: 1.4;
+  }
+  .chip:hover { border-color: var(--blue); color: var(--blue); }
+
+  /* ---------- Màn hình chào ---------- */
+  .welcome { text-align: center; padding: 18px 0 8px; }
+  .welcome h2 { font-size: 20px; margin: 0 0 6px; }
+  .welcome .lead { color: var(--muted); font-size: 14px; margin: 0 auto 20px; max-width: 580px; }
+  .stat-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 22px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--border); border-radius: 11px;
+    padding: 10px 16px; min-width: 104px;
+  }
+  .stat .n { font-size: 19px; font-weight: 700; color: var(--blue); }
+  .stat .l { font-size: 11.5px; color: var(--muted); }
+  .sample-group { text-align: left; margin-bottom: 16px; }
+  .sample-group h3 {
+    font-size: 12px; font-weight: 700; color: var(--muted); margin: 0 0 7px;
+    text-transform: uppercase; letter-spacing: .5px;
+  }
+
+  /* ---------- Ô nhập ---------- */
+  footer {
+    background: var(--card); border-top: 1px solid var(--border); flex-shrink: 0;
+    padding: 12px 0; position: sticky; bottom: 0;
+  }
+  .input-row { display: flex; gap: 9px; align-items: flex-end; }
+  textarea#q {
+    flex: 1; padding: 11px 14px; border: 1px solid var(--border); border-radius: 11px;
+    background: var(--bg); color: var(--text); font-size: 15px; font-family: inherit;
+    resize: none; min-height: 44px; max-height: 160px; line-height: 1.5;
+  }
+  textarea#q:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0,112,192,.15); }
+  .btn-send {
+    flex-shrink: 0; height: 44px; padding: 0 22px; border: none; border-radius: 11px;
+    background: var(--blue); color: #fff; font-size: 15px; font-weight: 600;
+    font-family: inherit; cursor: pointer;
+  }
+  .btn-send:hover { background: var(--blue-dark); }
+  .btn-send:disabled { opacity: .5; cursor: not-allowed; }
+  .hint { font-size: 11.5px; color: var(--muted); margin: 7px 0 0; text-align: center; }
+
+  .typing { display: flex; gap: 5px; padding: 4px 0; }
+  .typing i {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--blue);
+    animation: bl 1.3s infinite ease-in-out;
+  }
+  .typing i:nth-child(2) { animation-delay: .18s; }
+  .typing i:nth-child(3) { animation-delay: .36s; }
+  @keyframes bl { 0%,80%,100% { opacity: .25; } 40% { opacity: 1; } }
+
+  @media (max-width: 640px) {
+    .wrap { padding: 0 14px; }
+    header { padding: 14px 0 13px; }
+    header h1 { font-size: 16px; }
+    header p { display: none; }
+    .logo-badge { width: 38px; height: 38px; font-size: 19px; }
+    .toolbar .wrap { padding: 9px 14px; gap: 7px; }
+    select { max-width: 46%; flex: 1; font-size: 12.5px; }
+    .ai-toggle { margin-left: 0; }
+    .bot, .bubble-user { max-width: 100%; }
+    .bot { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="logo-badge">💬</div>
+    <div>
+      <h1>Trợ lý nghiệp vụ Giám định — Bồi thường</h1>
+      <p>Bảo hiểm xe cơ giới · tra cứu kho hỏi đáp nội bộ PTI</p>
+    </div>
+    <div class="head-right">
+      <a class="head-link" href="/">Ghép ảnh GTX</a>
+    </div>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="wrap">
+    <select id="f-mang"><option value="">Mọi mảng nghiệp vụ</option></select>
+    <select id="f-nv"><option value="">Mọi nghiệp vụ</option></select>
+    <select id="f-dt"><option value="">Mọi đối tượng</option></select>
+    <label class="ai-toggle" id="ai-wrap" title="Dùng AI diễn đạt lại câu trả lời từ kho">
+      <input type="checkbox" id="f-ai"> <span id="ai-label">AI tổng hợp</span>
+    </label>
+    <button class="btn-clear" id="btn-clear" type="button">Xoá hội thoại</button>
+  </div>
+</div>
+
+<main id="main">
+  <div class="wrap" id="feed"></div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="input-row">
+      <textarea id="q" rows="1" placeholder="Nhập câu hỏi nghiệp vụ… (VD: xe hết hạn đăng kiểm có được bồi thường VCX không?)"></textarea>
+      <button class="btn-send" id="send" type="button">Gửi</button>
+    </div>
+    <p class="hint" id="hint">Enter để gửi · Shift+Enter xuống dòng</p>
+  </div>
+</footer>
+
+<script>
+/* =========================================================================
+   Trợ lý nghiệp vụ giám định — bồi thường.
+   Dữ liệu lấy từ kho hỏi đáp trên server (/api/chat/*), không nhúng sẵn.
+   ========================================================================= */
+const feed = document.getElementById('feed');
+const main = document.getElementById('main');
+const qBox = document.getElementById('q');
+const sendBtn = document.getElementById('send');
+const aiBox = document.getElementById('f-ai');
+const aiWrap = document.getElementById('ai-wrap');
+const KEY = 'gtx_chat_v1';
+
+let META = null;
+let history = [];      // [{role, content}] — ngữ cảnh gửi lên server
+let busy = false;
+
+/* ----------------------------- tiện ích ----------------------------- */
+const esc = s => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
+/** Dựng HTML từ văn bản trả lời: in đậm, gạch đầu dòng, mã mục bấm được. */
+function render(text) {
+  const lines = esc(text).split(/\r?\n/);
+  let html = '', inList = false;
+  for (let raw of lines) {
+    const line = raw.trim();
+    if (!line) { if (inList) { html += '</ul>'; inList = false; } continue; }
+    const bullet = line.match(/^[-*•]\s+(.*)$/);
+    if (bullet) {
+      if (!inList) { html += '<ul>'; inList = true; }
+      html += '<li>' + inline(bullet[1]) + '</li>';
+    } else {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += '<p>' + inline(line) + '</p>';
+    }
+  }
+  if (inList) html += '</ul>';
+  return html;
+}
+
+/** Định dạng trong dòng: **đậm** và mã mục [GD-045] → chip bấm được. */
+function inline(s) {
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\[([A-Z]{2,4}-\d{1,4})\]/g,
+    (m, ma) => `<button class="code-chip" data-ma="${ma}">${ma}</button>`);
+  return s;
+}
+
+const CONF_LABEL = {
+  cao: 'Khớp tốt', trung_binh: 'Khớp một phần',
+  thap: 'Khớp yếu', khong: 'Không có trong kho'
+};
+
+function scrollDown() { main.scrollTop = main.scrollHeight; }
+
+/* ----------------------------- nạp cấu hình ----------------------------- */
+async function loadMeta() {
+  try {
+    const r = await fetch('/api/chat/meta');
+    META = await r.json();
+  } catch (e) {
+    feed.innerHTML = '<div class="bot"><p class="err-line">Không kết nối được server. '
+      + 'Hãy chạy <b>python app.py</b> rồi mở http://127.0.0.1:5000/chatbot</p></div>';
+    return;
+  }
+  fillSelect('f-mang', META.facets.mang, 'Mọi mảng nghiệp vụ');
+  fillSelect('f-nv', META.facets.nghiep_vu, 'Mọi nghiệp vụ');
+  fillSelect('f-dt', META.facets.doi_tuong, 'Mọi đối tượng');
+
+  if (!META.ai.available) {
+    aiBox.disabled = true;
+    aiWrap.classList.add('off-disabled');
+    aiWrap.title = META.ai.reason + ' Chatbot vẫn tra cứu bình thường bằng kho hỏi đáp.';
+    document.getElementById('ai-label').textContent = 'AI (chưa bật)';
+  } else {
+    aiWrap.title = 'Dùng ' + META.ai.model + ' diễn đạt lại câu trả lời dựa trên kho';
+  }
+  restore();
+}
+
+function fillSelect(id, items, allLabel) {
+  const el = document.getElementById(id);
+  el.innerHTML = `<option value="">${allLabel}</option>`
+    + items.map(it => `<option value="${esc(it.value)}">${esc(it.value)} (${it.count})</option>`).join('');
+}
+
+function filters() {
+  return {
+    mang: document.getElementById('f-mang').value,
+    nghiep_vu: document.getElementById('f-nv').value,
+    doi_tuong: document.getElementById('f-dt').value
+  };
+}
+
+/* ----------------------------- màn hình chào ----------------------------- */
+function welcome() {
+  if (!META) return;
+  const groups = {};
+  (META.samples || []).forEach(s => { (groups[s.mang] = groups[s.mang] || []).push(s); });
+  const blocks = Object.keys(groups).map(mang => `
+    <div class="sample-group">
+      <h3>${esc(mang)}</h3>
+      <div class="chips">${groups[mang].map(s =>
+        `<button class="chip" data-ask="${esc(s.cau_hoi)}">${esc(s.cau_hoi)}</button>`).join('')}</div>
+    </div>`).join('');
+
+  feed.innerHTML = `
+    <div class="welcome">
+      <h2>Hỏi gì về giám định — bồi thường xe cơ giới?</h2>
+      <p class="lead">Mọi câu trả lời được trích từ kho hỏi đáp nội bộ, kèm mã mục và căn cứ
+        pháp lý để bạn kiểm chứng. Hỏi theo tình huống thực tế cũng được.</p>
+      <div class="stat-row">
+        <div class="stat"><div class="n">${META.total}</div><div class="l">mục hỏi đáp</div></div>
+        <div class="stat"><div class="n">${META.facets.mang.length}</div><div class="l">mảng nghiệp vụ</div></div>
+        <div class="stat"><div class="n">${META.facets.chu_de ? META.facets.chu_de.length : META.facets.nghiep_vu.length}</div><div class="l">nhóm nghiệp vụ</div></div>
+      </div>
+    </div>${blocks}`;
+}
+
+/* ----------------------------- vẽ tin nhắn ----------------------------- */
+function addUser(text) {
+  const d = document.createElement('div');
+  d.className = 'msg user';
+  d.innerHTML = `<div class="bubble-user">${esc(text)}</div>`;
+  feed.appendChild(d);
+  scrollDown();
+}
+
+function addTyping() {
+  const d = document.createElement('div');
+  d.className = 'msg';
+  d.id = 'typing';
+  d.innerHTML = '<div class="bot"><div class="typing"><i></i><i></i><i></i></div></div>';
+  feed.appendChild(d);
+  scrollDown();
+  return d;
+}
+
+function addBot(res) {
+  const d = document.createElement('div');
+  d.className = 'msg';
+
+  if (res.error) {
+    d.innerHTML = `<div class="bot"><p class="err-line">${esc(res.error)}</p></div>`;
+    feed.appendChild(d); scrollDown(); return;
+  }
+
+  const src = res.source;
+  const conf = res.confidence || 'khong';
+  const modeBadge = res.mode === 'ai'
+    ? '<span class="badge b-ai">AI tổng hợp</span>'
+    : '<span class="badge b-kho">Trích kho</span>';
+  const confBadge = `<span class="badge b-${conf}">${CONF_LABEL[conf] || conf}</span>`;
+  const maLine = (res.mode !== 'ai' && src) ? `<span class="ma">${esc(src.ma)}</span>` : '';
+
+  let html = '<div class="bot">';
+  html += `<div class="bot-head">${modeBadge}${confBadge}${maLine}
+      <span class="spacer"></span>
+      <button class="icon-btn" data-copy="1">Sao chép</button></div>`;
+
+  // Khi trích nguyên văn: hiện lại câu hỏi gốc của mục để người đọc tự đối chiếu
+  if (res.mode !== 'ai' && src) {
+    html += `<p style="font-size:13px;color:var(--muted);margin:-4px 0 9px">
+      Mục khớp nhất: <b style="color:var(--text)">${esc(src.cau_hoi)}</b></p>`;
+  }
+
+  html += `<div class="answer" data-raw="${esc(res.answer)}">${render(res.answer)}</div>`;
+
+  if (res.mode !== 'ai' && src && src.can_cu) {
+    html += `<div class="canCu"><b>Căn cứ:</b> ${esc(src.can_cu)}</div>`;
+  }
+  if (conf === 'thap' || conf === 'khong') {
+    html += `<p class="warn-line">Kho chưa có mục nào khớp rõ câu hỏi này. Hãy đọc kỹ các
+      nguồn bên dưới, hoặc đối chiếu quy tắc bảo hiểm của PTI trước khi kết luận.</p>`;
+  }
+  if (res.fallback) html += `<p class="warn-line">${esc(res.fallback)}</p>`;
+
+  const hits = res.hits || [];
+  const rest = res.mode === 'ai' ? hits : hits.slice(1);
+  if (rest.length) {
+    html += `<details class="src"><summary>Nguồn đã dùng (${hits.length} mục)</summary>`;
+    hits.forEach(h => {
+      html += `<div class="src-item">
+        <div class="q"><span class="ma">${esc(h.ma)}</span> · ${esc(h.cau_hoi)}</div>
+        <div class="a">${esc(h.tra_loi)}</div>
+        <div class="meta">
+          <span>${esc(h.mang)}</span><span>${esc(h.nghiep_vu)}</span>
+          ${h.can_cu ? `<span>${esc(h.can_cu)}</span>` : ''}
+          <span>${esc(h.muc_do)}</span>
+        </div></div>`;
+    });
+    html += '</details>';
+  }
+
+  if ((res.related || []).length) {
+    html += '<div class="chips">' + res.related.map(r =>
+      `<button class="chip" data-ask="${esc(r.cau_hoi)}">${esc(r.cau_hoi)}</button>`).join('') + '</div>';
+  }
+  html += '</div>';
+
+  d.innerHTML = html;
+  feed.appendChild(d);
+  scrollDown();
+}
+
+/* ----------------------------- hỏi ----------------------------- */
+async function ask(text) {
+  text = (text || '').trim();
+  if (!text || busy) return;
+  if (!feed.querySelector('.msg')) feed.innerHTML = '';
+  if (feed.querySelector('.welcome')) feed.innerHTML = '';
+
+  busy = true;
+  sendBtn.disabled = true;
+  addUser(text);
+  qBox.value = '';
+  qBox.style.height = 'auto';
+  const typing = addTyping();
+
+  let res;
+  try {
+    const r = await fetch('/api/chat/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q: text, filters: filters(), history: history, ai: aiBox.checked })
+    });
+    res = await r.json();
+  } catch (e) {
+    res = { error: 'Mất kết nối tới server: ' + e.message };
+  }
+  typing.remove();
+  addBot(res);
+
+  if (!res.error) {
+    history.push({ role: 'user', content: text });
+    history.push({ role: 'assistant', content: res.answer });
+    if (history.length > 10) history = history.slice(-10);
+    save(text, res);
+  }
+  busy = false;
+  sendBtn.disabled = false;
+  qBox.focus();
+}
+
+/* ----------------------------- lưu / phục hồi ----------------------------- */
+let log = [];
+function save(q, res) {
+  log.push({ q: q, res: res });
+  if (log.length > 12) log = log.slice(-12);
+  try {
+    localStorage.setItem(KEY, JSON.stringify({
+      log: log, history: history, ai: aiBox.checked, f: filters()
+    }));
+  } catch (e) { /* hết dung lượng — bỏ qua, không ảnh hưởng tra cứu */ }
+}
+
+function restore() {
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { st = null; }
+  if (!st || !(st.log || []).length) { welcome(); return; }
+  if (st.f) {
+    const set = (id, v) => { const el = document.getElementById(id); if (v) el.value = v; };
+    set('f-mang', st.f.mang); set('f-nv', st.f.nghiep_vu); set('f-dt', st.f.doi_tuong);
+  }
+  if (st.ai && META.ai.available) aiBox.checked = true;
+  syncAi();
+  log = st.log; history = st.history || [];
+  feed.innerHTML = '';
+  log.forEach(t => { addUser(t.q); addBot(t.res); });
+}
+
+function clearChat() {
+  log = []; history = [];
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  welcome();
+  scrollDown();
+}
+
+/* ----------------------------- xem một mục theo mã ----------------------------- */
+async function openDoc(ma) {
+  try {
+    const r = await fetch('/api/chat/doc/' + encodeURIComponent(ma));
+    const d = await r.json();
+    if (d.error) { alert(d.error); return; }
+    addBot({
+      mode: 'kho', confidence: 'cao', answer: d.tra_loi, source: d,
+      hits: [d], related: d.related || []
+    });
+  } catch (e) { alert('Không mở được mục ' + ma); }
+}
+
+/* ----------------------------- sự kiện ----------------------------- */
+function syncAi() { aiWrap.classList.toggle('on', aiBox.checked); }
+
+document.addEventListener('click', e => {
+  const chip = e.target.closest('[data-ask]');
+  if (chip) { ask(chip.getAttribute('data-ask')); return; }
+  const code = e.target.closest('[data-ma]');
+  if (code) { openDoc(code.getAttribute('data-ma')); return; }
+  const copy = e.target.closest('[data-copy]');
+  if (copy) {
+    const box = copy.closest('.bot').querySelector('.answer');
+    navigator.clipboard.writeText(box.getAttribute('data-raw') || box.innerText)
+      .then(() => { copy.textContent = 'Đã sao chép'; setTimeout(() => copy.textContent = 'Sao chép', 1600); })
+      .catch(() => { copy.textContent = 'Không sao chép được'; });
+  }
+});
+
+sendBtn.addEventListener('click', () => ask(qBox.value));
+qBox.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(qBox.value); }
+});
+qBox.addEventListener('input', () => {
+  qBox.style.height = 'auto';
+  qBox.style.height = Math.min(qBox.scrollHeight, 160) + 'px';
+});
+aiBox.addEventListener('change', syncAi);
+document.getElementById('btn-clear').addEventListener('click', clearChat);
+
+loadMeta();
+</script>
+</body>
+</html>

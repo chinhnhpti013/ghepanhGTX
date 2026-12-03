@@ -4,3 +4,9 @@ numpy
 PyMuPDF
 Flask
 gunicorn
+# Chatbot tra cứu nghiệp vụ: lớp tìm kiếm nội bộ chỉ dùng thư viện chuẩn.
+# Hai gói dưới đây là TUỲ CHỌN:
+#   anthropic — bật lớp AI tổng hợp (cần ANTHROPIC_API_KEY mới hoạt động)
+#   openpyxl  — chỉ cần khi kho hỏi đáp trong data/ là .xlsx mà không có .csv
+anthropic
+openpyxl
