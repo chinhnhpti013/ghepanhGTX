@@ -227,8 +227,41 @@
   .typing i:nth-child(3) { animation-delay: .36s; }
   @keyframes bl { 0%,80%,100% { opacity: .25; } 40% { opacity: 1; } }
 
+  /* ---------- Đọc thành tiếng / hỏi bằng giọng nói ---------- */
+  .tts-bar {
+    background: var(--code-bg); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    font-size: 12.5px; color: var(--muted);
+  }
+  .tts-bar[hidden] { display: none; }
+  .tts-bar .wrap { display: flex; gap: 12px; align-items: center; padding: 9px 20px; flex-wrap: wrap; }
+  .tts-bar label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+  .tts-bar input[type=checkbox] { accent-color: var(--blue); margin: 0; }
+  .tts-bar input[type=range] { width: 110px; accent-color: var(--blue); }
+  .tts-bar .warn { color: var(--warn); width: 100%; font-weight: 600; }
+  .btn-tts.on { border-color: var(--blue); color: var(--blue); background: rgba(0,112,192,.07); }
+  .btn-mic {
+    flex-shrink: 0; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 11px;
+    background: var(--bg); color: var(--blue); cursor: pointer; display: grid; place-items: center;
+  }
+  .btn-mic[hidden] { display: none; }
+  .btn-mic svg { width: 21px; height: 21px; }
+  .btn-mic:hover { border-color: var(--blue); }
+  .btn-mic.on {
+    background: var(--danger); border-color: var(--danger); color: #fff;
+    animation: micPulse 1.2s ease-out infinite;
+  }
+  @keyframes micPulse {
+    0% { box-shadow: 0 0 0 0 rgba(192,57,43,.5); } 100% { box-shadow: 0 0 0 12px rgba(192,57,43,0); }
+  }
+  textarea#q.listening { border-color: var(--danger); background: var(--danger-bg); }
+  .bot.reading { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(0,112,192,.14); }
+  .icon-btn.on { background: var(--blue); color: #fff; }
+  @media (prefers-reduced-motion: reduce) { .btn-mic.on { animation: none; } }
+
   @media (max-width: 640px) {
     .wrap { padding: 0 14px; }
+    .tts-bar .wrap { padding: 9px 14px; gap: 9px; }
+    .tts-bar select { max-width: 44%; }
     header { padding: 14px 0 13px; }
     header h1 { font-size: 16px; }
     header p { display: none; }
@@ -264,7 +297,22 @@
     <label class="ai-toggle" id="ai-wrap" title="Dùng AI diễn đạt lại câu trả lời từ kho">
       <input type="checkbox" id="f-ai"> <span id="ai-label">AI tổng hợp</span>
     </label>
+    <button class="btn-clear btn-tts" id="btn-tts" type="button" hidden
+            title="Cài đặt đọc câu trả lời thành tiếng">🔊 Giọng đọc</button>
     <button class="btn-clear" id="btn-clear" type="button">Xoá hội thoại</button>
+  </div>
+</div>
+
+<!-- Cài đặt đọc thành tiếng (ẩn đến khi bấm "🔊 Giọng đọc"; cả thanh tự ẩn nếu
+     trình duyệt không có Web Speech API) -->
+<div class="tts-bar" id="tts-bar" hidden>
+  <div class="wrap">
+    <label><input type="checkbox" id="tts-auto"> Tự đọc câu trả lời mới</label>
+    <select id="tts-voice" aria-label="Chọn giọng đọc"></select>
+    <label>Tốc độ <input type="range" id="tts-rate" min="0.6" max="1.6" step="0.1"></label>
+    <span id="tts-rate-num">1.0×</span>
+    <button class="btn-clear" id="tts-stop" type="button">Dừng đọc</button>
+    <span class="warn" id="tts-warn" hidden></span>
   </div>
 </div>
 
@@ -276,12 +324,24 @@
   <div class="wrap">
     <div class="input-row">
       <textarea id="q" rows="1" placeholder="Nhập câu hỏi nghiệp vụ… (VD: xe hết hạn đăng kiểm có được bồi thường VCX không?)"></textarea>
+      <button class="btn-mic" id="mic" type="button" hidden aria-pressed="false"
+              title="Hỏi bằng giọng nói" aria-label="Hỏi bằng giọng nói">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9" y="3" width="6" height="12" rx="3" fill="currentColor"/>
+          <path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor"
+                stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
       <button class="btn-send" id="send" type="button">Gửi</button>
     </div>
     <p class="hint" id="hint">Enter để gửi · Shift+Enter xuống dòng</p>
   </div>
 </footer>
 
+<!-- Hai module giọng nói dùng chung với widget trợ lý nổi trên trang GTX.
+     Nạp trước script chính để addBot() biết có đọc được hay không. -->
+<script src="/assets/doc-tieng.js"></script>
+<script src="/assets/nghe-tieng.js"></script>
 <script>
 /* =========================================================================
    Trợ lý nghiệp vụ giám định — bồi thường.
@@ -428,7 +488,7 @@ function addBot(res) {
 
   if (res.error) {
     d.innerHTML = `<div class="bot"><p class="err-line">${esc(res.error)}</p></div>`;
-    feed.appendChild(d); scrollDown(); return;
+    feed.appendChild(d); scrollDown(); return d;
   }
 
   const src = res.source;
@@ -440,8 +500,10 @@ function addBot(res) {
   const maLine = (res.mode !== 'ai' && src) ? `<span class="ma">${esc(src.ma)}</span>` : '';
 
   let html = '<div class="bot">';
+  const readBtn = (window.DocTieng && DocTieng.ho_tro())
+    ? '<button class="icon-btn" data-read="1" title="Đọc câu trả lời thành tiếng">🔊 Đọc</button>' : '';
   html += `<div class="bot-head">${modeBadge}${confBadge}${maLine}
-      <span class="spacer"></span>
+      <span class="spacer"></span>${readBtn}
       <button class="icon-btn" data-copy="1">Sao chép</button></div>`;
 
   // Khi trích nguyên văn: hiện lại câu hỏi gốc của mục để người đọc tự đối chiếu
@@ -485,8 +547,20 @@ function addBot(res) {
   html += '</div>';
 
   d.innerHTML = html;
+  d.setAttribute('data-say', sayText(res));
   feed.appendChild(d);
   scrollDown();
+  return d;
+}
+
+/** Văn bản thuần của câu trả lời, dùng cho máy đọc (DocTieng tự làm sạch tiếp). */
+function sayText(res) {
+  if (res.error) return res.error;
+  const p = [];
+  if (res.mode !== 'ai' && res.source) p.push('Mục ' + res.source.ma + '. ' + res.source.cau_hoi);
+  p.push(res.answer || '');
+  if (res.mode !== 'ai' && res.source && res.source.can_cu) p.push('Căn cứ: ' + res.source.can_cu);
+  return p.join('\n');
 }
 
 /* ----------------------------- hỏi ----------------------------- */
@@ -515,7 +589,8 @@ async function ask(text) {
     res = { error: 'Mất kết nối tới server: ' + e.message };
   }
   typing.remove();
-  addBot(res);
+  const botEl = addBot(res);
+  if (!res.error && window.DocTieng && DocTieng.ho_tro() && DocTieng.cai_dat.tu_doc) readBubble(botEl);
 
   if (!res.error) {
     history.push({ role: 'user', content: text });
@@ -556,6 +631,7 @@ function restore() {
 }
 
 function clearChat() {
+  stopRead();
   log = []; history = [];
   try { localStorage.removeItem(KEY); } catch (e) {}
   welcome();
@@ -575,6 +651,123 @@ async function openDoc(ma) {
   } catch (e) { alert('Không mở được mục ' + ma); }
 }
 
+/* ----------------------------- đọc thành tiếng ----------------------------- */
+/* Nghe được câu trả lời là để giám định viên vừa chụp ảnh, vừa lái xe, vừa đứng
+   ngoài hiện trường vẫn tra cứu được. DocTieng lo phần làm sạch văn bản (bỏ
+   **đậm**, đọc mã mục thành "mã GD 045", mở viết tắt VCX/TNDS…) và cắt câu dài
+   thành đoạn ngắn để giọng đọc không bị cắt giữa chừng. */
+let readingEl = null;
+
+function setReadBtn(d, on) {
+  if (!d) return;
+  const b = d.querySelector('[data-read]');
+  if (b) { b.classList.toggle('on', !!on); b.textContent = on ? '⏹ Dừng' : '🔊 Đọc'; }
+  const box = d.querySelector('.bot');
+  if (box) box.classList.toggle('reading', !!on);
+}
+
+function readBubble(d) {
+  if (!window.DocTieng || !DocTieng.ho_tro() || !d) return;
+  const again = (readingEl === d);
+  if (DocTieng.dang_doc()) {
+    stopRead();
+    if (again) return;                       // bấm lần hai trên cùng câu trả lời → chỉ dừng
+  }
+  const txt = d.getAttribute('data-say') || d.innerText;
+  readingEl = d;
+  setReadBtn(d, true);
+  const ok = DocTieng.doc(txt, {
+    on_xong: () => { setReadBtn(d, false); if (readingEl === d) readingEl = null; }
+  });
+  if (!ok) { setReadBtn(d, false); readingEl = null; }
+}
+
+function stopRead() {
+  if (window.DocTieng) DocTieng.dung();
+  if (readingEl) { setReadBtn(readingEl, false); readingEl = null; }
+}
+
+function initTts() {
+  if (!window.DocTieng || !DocTieng.ho_tro()) return;   // Firefox cũ / WebView thiếu API
+  const btn = document.getElementById('btn-tts');
+  const bar = document.getElementById('tts-bar');
+  const sel = document.getElementById('tts-voice');
+  const rate = document.getElementById('tts-rate');
+  const num = document.getElementById('tts-rate-num');
+  const auto = document.getElementById('tts-auto');
+  const warn = document.getElementById('tts-warn');
+  btn.hidden = false;
+
+  function fillVoices() {
+    const ds = DocTieng.giong();
+    sel.innerHTML = ds.length
+      ? ds.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('')
+      : '<option value="">(trình duyệt chưa nạp giọng)</option>';
+    if (DocTieng.cai_dat.voice_uri) sel.value = DocTieng.cai_dat.voice_uri;
+    else {
+      const vi = ds.find(v => /^vi/i.test(v.lang || ''));
+      if (vi) sel.value = vi.voiceURI;
+    }
+    if (ds.length && !DocTieng.co_giong_viet()) {
+      warn.hidden = false;
+      warn.textContent = 'Máy chưa có giọng tiếng Việt — vẫn đọc được nhưng phát âm sai. '
+        + 'Windows: Cài đặt → Thời gian & ngôn ngữ → Giọng nói → Thêm giọng (Vietnamese). '
+        + 'Android/iOS: tải giọng tiếng Việt trong cài đặt đọc văn bản.';
+    } else warn.hidden = true;
+  }
+  fillVoices();
+  if (window.speechSynthesis && window.speechSynthesis.addEventListener) {
+    window.speechSynthesis.addEventListener('voiceschanged', fillVoices);
+  }
+
+  rate.value = DocTieng.cai_dat.rate;
+  num.textContent = (+DocTieng.cai_dat.rate).toFixed(1) + '×';
+  auto.checked = !!DocTieng.cai_dat.tu_doc;
+
+  btn.addEventListener('click', () => {
+    bar.hidden = !bar.hidden;
+    btn.classList.toggle('on', !bar.hidden);
+  });
+  sel.addEventListener('change', () => { DocTieng.cai_dat.voice_uri = sel.value; DocTieng.luu(); });
+  rate.addEventListener('input', () => {
+    DocTieng.cai_dat.rate = +rate.value;
+    num.textContent = (+rate.value).toFixed(1) + '×';
+    DocTieng.luu();
+  });
+  auto.addEventListener('change', () => { DocTieng.cai_dat.tu_doc = auto.checked; DocTieng.luu(); });
+  document.getElementById('tts-stop').addEventListener('click', stopRead);
+}
+
+/* ----------------------------- hỏi bằng giọng nói ----------------------------- */
+function micUi(on) {
+  const b = document.getElementById('mic');
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+  b.title = on ? 'Đang nghe — bấm để dừng' : 'Hỏi bằng giọng nói';
+  qBox.classList.toggle('listening', on);
+  document.getElementById('hint').textContent = on
+    ? 'Đang nghe… nói xong trợ lý tự gửi câu hỏi'
+    : 'Enter để gửi · Shift+Enter xuống dòng';
+}
+
+function initMic() {
+  if (!window.NgheTieng || !NgheTieng.ho_tro()) return;  // Firefox không có SpeechRecognition
+  const b = document.getElementById('mic');
+  b.hidden = false;
+  b.addEventListener('click', () => {
+    if (NgheTieng.dang_nghe()) { NgheTieng.tat(); return; }
+    stopRead();                                 // im tiếng để micro không thu lại giọng máy
+    NgheTieng.bat(ev => {
+      if (ev.bat_dau) { micUi(true); return; }
+      if (ev.tam != null) { qBox.value = ev.tam; return; }
+      micUi(false);
+      if (ev.huy) { qBox.value = ''; return; }
+      if (ev.loi) { document.getElementById('hint').textContent = ev.loi; return; }
+      if (ev.text) { qBox.value = ''; ask(ev.text); }
+    });
+  });
+}
+
 /* ----------------------------- sự kiện ----------------------------- */
 function syncAi() { aiWrap.classList.toggle('on', aiBox.checked); }
 
@@ -583,6 +776,8 @@ document.addEventListener('click', e => {
   if (chip) { ask(chip.getAttribute('data-ask')); return; }
   const code = e.target.closest('[data-ma]');
   if (code) { openDoc(code.getAttribute('data-ma')); return; }
+  const read = e.target.closest('[data-read]');
+  if (read) { readBubble(read.closest('.msg')); return; }
   const copy = e.target.closest('[data-copy]');
   if (copy) {
     const box = copy.closest('.bot').querySelector('.answer');
@@ -603,6 +798,8 @@ qBox.addEventListener('input', () => {
 aiBox.addEventListener('change', syncAi);
 document.getElementById('btn-clear').addEventListener('click', clearChat);
 
+initTts();
+initMic();
 loadMeta();
 </script>
 </body>

@@ -208,6 +208,10 @@ giám định" nếu cần), (3) bấm **Tạo PDF giám định**.
 Biên bản được dựng sẵn ngay khi tạo xong bộ ảnh, nên bấm sang tab là thấy luôn; trang
 cũng tự cuộn tới vùng xem trước. Chạm vào ảnh từng trang để mở cỡ lớn.
 
+Góc phải dưới trang có nút **"Trợ lý GĐV"** mở cửa sổ chat tra cứu nghiệp vụ ngay
+trên trang, kèm nút đọc câu trả lời thành tiếng và nút micro để hỏi bằng giọng nói
+(xem mục "Trợ lý nổi trên trang GTX").
+
 Giao diện tự nạp danh mục từ endpoint `/doc-types` (trả về `BUILTIN_DOC_TYPES` đã ghi đè
 bởi `doc_types.json`), nên bảng danh mục và nhãn hạng mục trên từng file luôn khớp server.
 Hạng mục tự thêm nằm ở `localStorage` và gửi kèm request qua trường `extra`.
@@ -375,6 +379,65 @@ Ngoài ra:
 | `GET /api/chat/doc/<ma>` | mã mục | Mục đầy đủ + mục liên quan |
 | `POST /api/chat/reload` | — | Nạp lại kho sau khi sửa file `data/` |
 
+### Trợ lý nổi trên trang GTX (cửa sổ chat góc phải)
+
+Ngoài trang `/chatbot` đầy đủ, trang ghép ảnh GTX (`/`) có **nút tròn "Trợ lý GĐV"**
+góc phải dưới, mở ra cửa sổ chat ngay trên trang, không phải rời khỏi việc đang làm.
+Cùng kho hỏi đáp, cùng endpoint `/api/chat/*`.
+
+Nhúng bằng **một dòng** trước `</body>` của trang bất kỳ:
+
+```html
+<script src="/assets/tro-ly.js" defer></script>
+```
+
+Script tự nạp `assets/tro-ly.css`, `assets/doc-tieng.js`, `assets/nghe-tieng.js`;
+app.py phục vụ thư mục này qua route `GET /assets/<file>`.
+
+| File | Vai trò |
+|------|---------|
+| `assets/tro-ly.js` | Dựng nút nổi + panel chat, gọi API, lưu hội thoại vào `localStorage` (`gtx_troly_v1`) |
+| `assets/tro-ly.css` | Giao diện widget; điện thoại (≤600px) panel chiếm toàn màn hình, ẩn nút nổi |
+| `assets/doc-tieng.js` | Đọc câu trả lời thành tiếng (`window.DocTieng`) |
+| `assets/nghe-tieng.js` | Hỏi bằng giọng nói (`window.NgheTieng`) |
+
+Mở bằng mã: `TroLy.mo()` · `TroLy.dong()` · `TroLy.hoi('câu hỏi')`.
+
+### Đọc câu trả lời thành tiếng (`assets/doc-tieng.js`)
+
+Dùng Web Speech API ngay trong trình duyệt — **không gửi dữ liệu lên dịch vụ ngoài,
+không tốn phí, chạy cả khi không có `ANTHROPIC_API_KEY`**. Có ở cả trang `/chatbot`
+lẫn widget nổi:
+
+- Mỗi câu trả lời có nút **🔊 Đọc**; bấm lần nữa (hoặc "Dừng đọc") thì im.
+- Nút **🔊 Giọng đọc** mở thanh cài đặt: **tự đọc câu trả lời mới**, chọn giọng,
+  tốc độ 0.6×–1.6×. Cài đặt lưu ở `localStorage` khoá `gtx_tts_v1`.
+- Chuyển tab hoặc đóng panel thì dừng đọc, không để tiếng vọng từ tab đã ẩn.
+
+`DocTieng.chuyen()` làm sạch văn bản trước khi đọc, vì câu trả lời trong kho viết cho
+người đọc bằng mắt:
+
+| Trong kho | Máy đọc thành |
+|-----------|---------------|
+| `**Kết luận:**` | "Kết luận:" (bỏ dấu in đậm) |
+| `[GD-045]` | "mã G D 045" |
+| `VCX` · `TNDS` · `GĐV` · `BKS` · `HSBT` · `NĐ` | "vật chất xe" · "trách nhiệm dân sự" · "giám định viên" · "biển kiểm soát" · "hồ sơ bồi thường" · "Nghị định" |
+| `20%` · `≥` | "20 phần trăm" · "lớn hơn hoặc bằng" |
+| Bảng `\| Thân vỏ \| 70% \|` | "Thân vỏ, 70 phần trăm." |
+
+Bảng viết tắt là hằng `VIET_TAT` — thiếu từ nào thì bổ sung vào đó. Văn bản dài được
+cắt thành đoạn ≤180 ký tự rồi đọc nối tiếp, vì Chrome/Edge hay cắt ngang câu quá dài.
+
+Máy chưa cài giọng tiếng Việt thì thanh cài đặt báo rõ và chỉ cách thêm giọng; trình
+duyệt không có Web Speech API (Firefox cũ) thì mọi nút đọc tự ẩn, phần tra cứu không đổi.
+
+### Hỏi bằng giọng nói (`assets/nghe-tieng.js`)
+
+Nút **micro** cạnh ô nhập (ẩn nếu trình duyệt không có `SpeechRecognition` — Firefox).
+Nói xong trợ lý tự gửi câu hỏi. Chuỗi đọc được chuẩn hoá để nhận ra biển số:
+"mười bốn A một hai ba chấm bốn năm" → `14A-123.45`. Chrome/Edge gửi âm thanh lên máy
+chủ nhận dạng của trình duyệt nên cần Internet; phần tra cứu vẫn chạy nội bộ như khi gõ.
+
 ### Cấu trúc code (`chatbot.py`)
 
 | Thành phần | Vai trò |
@@ -457,6 +520,14 @@ Chạy thử nhanh không cần web: `python chatbot.py "xe hết hạn đăng k
 - **Mọi câu trả lời phải kèm mã mục và căn cứ** để giám định viên tự kiểm chứng
 - **AI chỉ được dùng thông tin trong kho** — quy tắc này nằm ở `SYSTEM_PROMPT`
 - **Lỗi API phải hạ cấp về lớp kho**, không được để người dùng mất câu trả lời
+
+### Riêng phần giọng nói (`assets/doc-tieng.js`, `assets/nghe-tieng.js`)
+
+- **Đọc và nghe đều chạy trong trình duyệt** — không gửi câu trả lời ra dịch vụ ngoài
+- **Luôn tự ẩn khi trình duyệt không hỗ trợ**, không được chặn người dùng gõ phím
+- **Phải làm sạch văn bản trước khi đọc** — bổ sung viết tắt nghiệp vụ vào `VIET_TAT`
+- **Cắt câu dài ≤180 ký tự** rồi đọc nối tiếp, nếu không Chrome/Edge sẽ cắt ngang
+- **Đang đọc mà bật micro thì dừng đọc**, để micro không thu lại tiếng máy
 
 ### Riêng Biên bản giám định (`bien_ban.py`)
 

@@ -47,6 +47,15 @@ def chatbot_page():
     return send_from_directory(BASE, "chatbot.html")
 
 
+@app.route("/assets/<path:name>")
+def assets(name):
+    """File tĩnh dùng chung: widget trợ lý nổi (tro-ly.css/js), module giọng nói, logo.
+
+    Chỉ phục vụ đúng thư mục assets/ — send_from_directory đã chặn đường dẫn vượt cấp.
+    """
+    return send_from_directory(os.path.join(BASE, "assets"), name)
+
+
 @app.route("/health")
 def health():
     """Điểm kiểm tra để giao diện xác nhận đang chạy qua server Flask."""
